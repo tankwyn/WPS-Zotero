@@ -44,7 +44,11 @@ function OnAddinLoad(ribbonUI) {
         wps.OAAssist.ShellExecute('pythonw.exe', GLOBAL_MAP.proxyPath);
     }
     else {
-        wps.OAAssist.ShellExecute('python3', GLOBAL_MAP.proxyPath);
+        // Use bash to ensure environment is loaded and python3 is found
+        // ShellExecute takes (file, params), so we must pass the entire command as the second argument.
+        // We also need to escape quotes properly.
+        let cmd = `nohup python3 \\"${GLOBAL_MAP.proxyPath}\\" > /dev/null 2>&1 &`;
+        wps.OAAssist.ShellExecute('bash', `-c "${cmd}"`);
     }
     
     // Exit the proxy server when the application quits.
