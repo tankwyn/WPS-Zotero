@@ -212,6 +212,16 @@ class ProxyServer:
                 s.sendall(data)
                 logging.info('responded to a preflight request')
                 return
+
+            # Forwarding request to Zotero
+            # Rewrite Host header to match Zotero's port
+            # Note: headers keys might have varied casing. We reconstruct headers.
+            headers['Host'] = '127.0.0.1:{}'.format(ZOTERO_PORT)
+
+            # Reconstruct data
+            # headers is a dict. We need to preserve the request line.
+            data = '\r\n'.join([request] + [': '.join(h) for h in headers.items()] + ['', '']).encode('utf8') + body_raw
+
         else:
             logging.info('message received from zotero')
             # CORS

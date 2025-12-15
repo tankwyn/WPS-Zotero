@@ -98,7 +98,7 @@ function zc_createClient(documentId, processor) {
                 "supportsImportExport": true,
                 "supportsTextInsertion": true,
                 "supportsCitationMerging": true,
-                "processorName":"Google Docs"
+                "processorName":"WPS Office"
             });
         },
 
