@@ -26,8 +26,38 @@ PREFLIGHT_HEADERS = {
 def parse_head(hd_raw):
     head = hd_raw.decode('utf8').split("\r\n")
     request = head[0]
-    headers = {t[0]: t[1] for t in map(lambda x: x.split(': ') + [''], head[1:])}
+    headers = {}
+    for line in head[1:]:
+        if not line:
+            continue
+        # Split by first colon only
+        parts = line.split(':', 1)
+        if len(parts) == 2:
+            key = parts[0].strip()
+            # Normalize key title case for consistency (e.g. Content-Length)
+            # However, for simplicity and robustness, we can just store them as is or title-cased.
+            # But recv_all checks 'Content-Length', so we should ensure it matches.
+            # Zotero might send lower-case headers.
+            # Let's title-case standard headers we care about or keep original but handle lookup carefully.
+            # Using title() on the key is a simple way to normalize "content-length" -> "Content-Length"
+            # But "content-type" -> "Content-Type".
+            # "Access-Control-Allow-Origin" -> "Access-Control-Allow-Origin".
+            # Be careful with "ETag" -> "Etag".
+            # Better to store keys case-insensitively (e.g. lower case) for logic, but maybe we need to preserve for forwarding?
+            # The original code preserved case.
+            # Let's strip whitespace from value.
+            headers[key] = parts[1].strip()
+
     return request, headers
+
+
+def get_header(headers, key):
+    """Case-insensitive header lookup"""
+    key_lower = key.lower()
+    for k, v in headers.items():
+        if k.lower() == key_lower:
+            return v
+    return None
 
 
 def recv_all(sock):
@@ -51,15 +81,16 @@ def recv_all(sock):
     req, headers = parse_head(hd_raw)
 
     # Read full body
-    if 'Content-Length' in headers:
-        length = len(hd_raw) + 4 + int(headers['Content-Length'])
+    content_length = get_header(headers, 'Content-Length')
+    if content_length:
+        length = len(hd_raw) + 4 + int(content_length)
         while len(data) < length:
             data += sock.recv(BUFSIZE)
     elif not closed:
         if req.startswith('TRACE'):
             # TRACE method must not include a body
             pass
-        elif data.startswith(b'OPTIONS') and 'Origin' in headers and 'Access-Control-Request-Method' in headers:
+        elif data.startswith(b'OPTIONS') and get_header(headers, 'Origin') and get_header(headers, 'Access-Control-Request-Method'):
             # Preflight requests don't have a body
             pass
         else:
@@ -174,7 +205,7 @@ class ProxyServer:
         if s.getpeername() in self.clients:
             # Preflight responses
             logging.info('message received on client {}'.format(s.getpeername()))
-            if data.startswith(b'OPTIONS') and 'Origin' in headers and 'Access-Control-Request-Method' in headers:
+            if data.startswith(b'OPTIONS') and get_header(headers, 'Origin') and get_header(headers, 'Access-Control-Request-Method'):
                 for k,v in PREFLIGHT_HEADERS.items():
                     headers[k] = v
                 data = '\r\n'.join(['HTTP/1.0 200 OK'] + [': '.join(h) for h in headers.items()] + ['', '']).encode('utf8') + body_raw
